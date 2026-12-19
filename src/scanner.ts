@@ -63,9 +63,38 @@ function findLineNumber(text: string, matchIndex: number): number {
   return text.slice(0, matchIndex).split("\n").length;
 }
 
+export function loadIgnorePatterns(rootDir: string): RegExp[] {
+  const ignorePath = path.join(rootDir, ".agentguardignore");
+  if (!fs.existsSync(ignorePath)) return [];
+  const raw = fs.readFileSync(ignorePath, "utf8");
+  const regexes: RegExp[] = [];
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const escaped = line
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*\*/g, "___GLOBSTAR___")
+      .replace(/\*/g, "[^/]*")
+      .replace(/___GLOBSTAR___/g, ".*");
+    if (line.endsWith("/")) {
+      regexes.push(new RegExp(`^(?:.*/)?${escaped}`));
+    } else if (line.includes("/")) {
+      regexes.push(new RegExp(`^${escaped}(?:/.*)?$`));
+    } else {
+      regexes.push(new RegExp(`(?:^|/)${escaped}(?:/.*)?$`));
+    }
+  }
+  return regexes;
+}
+
 export function scanAgentRepo(rootDir: string): AgentGuardReport {
   const absRoot = path.resolve(rootDir);
-  const files = walkFiles(absRoot);
+  const ignorePatterns = loadIgnorePatterns(absRoot);
+  const allFiles = walkFiles(absRoot);
+  const files = allFiles.filter((full) => {
+    const rel = path.relative(absRoot, full).replace(/\\/g, "/");
+    return !ignorePatterns.some((re) => re.test(rel));
+  });
   const findings: AgentFinding[] = [];
   const recommended = new Set<string>();
 

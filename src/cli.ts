@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { renderHtmlReport } from "./html.js";
 import { toSarif } from "./sarif.js";
 import { renderTerminalReport, scanAgentRepo } from "./scanner.js";
 
@@ -26,7 +27,12 @@ jobs:
       - run: npx -y @farryq/agentguard . --ci --min-score 75
 `;
 
-function runDemo(isJson: boolean, isSarif: boolean): void {
+const HOOK_TEMPLATE = `#!/bin/sh
+# Installed by @farryq/agentguard --init-hook
+npx -y @farryq/agentguard . --ci --min-score 75
+`;
+
+function runDemo(isJson: boolean, isSarif: boolean, htmlPath?: string): void {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agentguard-demo-"));
   try {
     fs.writeFileSync(
@@ -52,7 +58,12 @@ function runDemo(isJson: boolean, isSarif: boolean): void {
 
     const report = scanAgentRepo(tmp);
     report.rootDir = "<demo-repo>";
-    if (isSarif) {
+    if (htmlPath) {
+      const dest = path.resolve(htmlPath);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, renderHtmlReport(report, "agentguard Demo Readiness Report"), "utf8");
+      console.log(`Wrote HTML readiness report to ${htmlPath}`);
+    } else if (isSarif) {
       console.log(JSON.stringify(toSarif(report), null, 2));
     } else if (isJson) {
       console.log(JSON.stringify(report, null, 2));
@@ -67,28 +78,30 @@ function runDemo(isJson: boolean, isSarif: boolean): void {
 function main(): void {
   const args = process.argv.slice(2);
   if (args.includes("-h") || args.includes("--help")) {
-    console.log(`agentguard v0.1.0 — 1-command AI Agent repository auditor & CI gatekeeper
+    console.log(`agentguard v0.2.0 — 1-command AI Agent repository auditor & CI gatekeeper
 
 Usage:
-  agentguard [dir] [--ci] [--min-score 75] [--json] [--sarif] [--out <file>]
+  agentguard [dir] [--ci] [--min-score 75] [--json] [--sarif] [--html <report.html>] [--out <file>]
   agentguard --init-ci [dir]
-  agentguard --demo [--json] [--sarif]`);
+  agentguard --init-hook [dir]
+  agentguard --demo [--json] [--sarif] [--html <report.html>]`);
     return;
   }
 
   const isJson = args.includes("--json");
   const isSarif = args.includes("--sarif");
   const isCi = args.includes("--ci");
+  const htmlPath = argVal(args, "--html");
   const outPath = argVal(args, "--out") ?? argVal(args, "--output");
   const minScoreRaw = argVal(args, "--min-score");
   const minScore = minScoreRaw && Number.isFinite(Number(minScoreRaw)) ? Number(minScoreRaw) : 75;
 
   if (args.includes("--demo")) {
-    runDemo(isJson, isSarif);
+    runDemo(isJson, isSarif, htmlPath);
     return;
   }
 
-  const flagsWithValues = new Set(["--min-score", "--out", "--output"]);
+  const flagsWithValues = new Set(["--min-score", "--out", "--output", "--html"]);
   const targetDir = args.find((a, i) => !a.startsWith("-") && !flagsWithValues.has(args[i - 1] ?? "")) ?? ".";
 
   if (args.includes("--init-ci")) {
@@ -99,7 +112,28 @@ Usage:
     return;
   }
 
+  if (args.includes("--init-hook")) {
+    const gitDir = path.resolve(targetDir, ".git");
+    if (!fs.existsSync(gitDir)) {
+      console.error(`Error: ${targetDir} does not contain a .git directory.`);
+      process.exitCode = 2;
+      return;
+    }
+    const hookDest = path.join(gitDir, "hooks", "pre-commit");
+    fs.mkdirSync(path.dirname(hookDest), { recursive: true });
+    fs.writeFileSync(hookDest, HOOK_TEMPLATE, { encoding: "utf8", mode: 0o755 });
+    fs.chmodSync(hookDest, 0o755);
+    console.log(`Installed pre-commit hook at ${path.relative(process.cwd(), hookDest)}`);
+    return;
+  }
+
   const report = scanAgentRepo(targetDir);
+  if (htmlPath) {
+    const dest = path.resolve(htmlPath);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, renderHtmlReport(report), "utf8");
+    console.log(`Wrote HTML readiness report to ${htmlPath}`);
+  }
   const rendered = isSarif
     ? JSON.stringify(toSarif(report), null, 2)
     : isJson
@@ -111,7 +145,7 @@ Usage:
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, rendered + "\n", "utf8");
     console.log(`Wrote agentguard report to ${outPath}`);
-  } else {
+  } else if (!htmlPath) {
     console.log(rendered);
   }
 

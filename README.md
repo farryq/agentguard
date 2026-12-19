@@ -18,8 +18,12 @@ npx @farryq/agentguard . --ci --min-score 75
 # Export SARIF 2.1.0 for GitHub Code Scanning
 npx @farryq/agentguard . --sarif --out agentguard.sarif
 
-# Scaffold a ready-to-run GitHub Actions workflow
+# Export a self-contained dark-mode HTML readiness dashboard
+npx @farryq/agentguard . --html agentguard-report.html
+
+# Scaffold a GitHub Actions CI gate or local pre-commit hook
 npx @farryq/agentguard --init-ci
+npx @farryq/agentguard --init-hook
 
 # Run built-in demo
 npx @farryq/agentguard --demo
