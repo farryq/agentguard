@@ -1,6 +1,6 @@
 {
   "name": "@farryq/agentguard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zero-dependency 1-command AI Agent repository auditor & CI gatekeeper — scans MCP configs, CLAUDE.md/AGENTS.md/SKILL.md, prompts, tool schemas & eval coverage with 0-100 grading, SARIF 2.1.0 & --init-ci.",
   "type": "module",
   "license": "MIT",

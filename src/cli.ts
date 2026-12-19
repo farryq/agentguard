@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { renderHtmlReport } from "./html.js";
 import { toSarif } from "./sarif.js";
-import { renderTerminalReport, scanAgentRepo } from "./scanner.js";
+import { renderMarkdownReport, renderTerminalReport, scanAgentRepo } from "./scanner.js";
 
 function argVal(args: string[], flag: string): string | undefined {
   const i = args.indexOf(flag);
@@ -32,7 +32,7 @@ const HOOK_TEMPLATE = `#!/bin/sh
 npx -y @farryq/agentguard . --ci --min-score 75
 `;
 
-function runDemo(isJson: boolean, isSarif: boolean, htmlPath?: string): void {
+function runDemo(isJson: boolean, isSarif: boolean, htmlPath?: string, isMarkdown = false): void {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agentguard-demo-"));
   try {
     fs.writeFileSync(
@@ -67,6 +67,8 @@ function runDemo(isJson: boolean, isSarif: boolean, htmlPath?: string): void {
       console.log(JSON.stringify(toSarif(report), null, 2));
     } else if (isJson) {
       console.log(JSON.stringify(report, null, 2));
+    } else if (isMarkdown) {
+      console.log(renderMarkdownReport(report));
     } else {
       console.log(renderTerminalReport(report));
     }
@@ -78,16 +80,17 @@ function runDemo(isJson: boolean, isSarif: boolean, htmlPath?: string): void {
 function main(): void {
   const args = process.argv.slice(2);
   if (args.includes("-h") || args.includes("--help")) {
-    console.log(`agentguard v0.2.0 — 1-command AI Agent repository auditor & CI gatekeeper
+    console.log(`agentguard v0.3.0 — 1-command AI Agent repository auditor & CI gatekeeper
 
 Usage:
-  agentguard [dir] [--ci] [--min-score 75] [--json] [--sarif] [--html <report.html>] [--out <file>]
+  agentguard [dir] [--ci] [--min-score 75] [--markdown] [--json] [--sarif] [--html <report.html>] [--out <file>]
   agentguard --init-ci [dir]
   agentguard --init-hook [dir]
-  agentguard --demo [--json] [--sarif] [--html <report.html>]`);
+  agentguard --demo [--markdown] [--json] [--sarif] [--html <report.html>]`);
     return;
   }
 
+  const isMarkdown = args.includes("--markdown");
   const isJson = args.includes("--json");
   const isSarif = args.includes("--sarif");
   const isCi = args.includes("--ci");
@@ -97,7 +100,7 @@ Usage:
   const minScore = minScoreRaw && Number.isFinite(Number(minScoreRaw)) ? Number(minScoreRaw) : 75;
 
   if (args.includes("--demo")) {
-    runDemo(isJson, isSarif, htmlPath);
+    runDemo(isJson, isSarif, htmlPath, isMarkdown);
     return;
   }
 
@@ -138,7 +141,9 @@ Usage:
     ? JSON.stringify(toSarif(report), null, 2)
     : isJson
       ? JSON.stringify(report, null, 2)
-      : renderTerminalReport(report);
+      : isMarkdown
+        ? renderMarkdownReport(report)
+        : renderTerminalReport(report);
 
   if (outPath) {
     const dest = path.resolve(outPath);

@@ -369,3 +369,21 @@ export function renderTerminalReport(report: AgentGuardReport): string {
 
   return lines.join("\n");
 }
+
+export function renderMarkdownReport(report: AgentGuardReport): string {
+  const lines = [
+    `### 🛡️ agentguard AI Agent Readiness — **${report.score}/100 (Grade ${report.grade})**`,
+    "",
+    `Scanned **${report.filesScanned}** file(s) · MCP: ${report.detectedAreas.mcpConfigs} · Rules: ${report.detectedAreas.ruleFiles} · Prompts: ${report.detectedAreas.promptFiles} · Schemas: ${report.detectedAreas.schemaFiles} · Evals: ${report.detectedAreas.evalFiles}`,
+    "",
+  ];
+  if (report.findings.length === 0) {
+    lines.push("Zero AI agent safety, schema, or prompt-cache issues found.");
+    return lines.join("\n");
+  }
+  lines.push("| Severity | Rule | Location | Issue |", "| :---: | :--- | :--- | :--- |");
+  for (const f of report.findings) {
+    lines.push(`| \`${f.severity.toUpperCase()}\` | \`${f.ruleId}\` | \`${f.file}:${f.line}\` | ${f.message} |`);
+  }
+  return lines.join("\n");
+}
