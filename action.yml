@@ -1,0 +1,31 @@
+name: "agentguard AI Agent Auditor"
+description: "Audit AI Agent repositories (MCP configs, CLAUDE.md/AGENTS.md, prompts, tool schemas & evals) for readiness and security."
+author: "farryq"
+branding:
+  icon: "shield"
+  color: "blue"
+inputs:
+  directory:
+    description: "Target repository directory to audit"
+    required: false
+    default: "."
+  min-score:
+    description: "Minimum passing score (0-100)"
+    required: false
+    default: "80"
+  markdown-summary:
+    description: "Append Markdown readiness report to GITHUB_STEP_SUMMARY"
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - shell: bash
+      run: |
+        if [ "${{ inputs.markdown-summary }}" = "true" ]; then
+          npx -y @farryq/agentguard@0.4.0 "${{ inputs.directory }}" --markdown >> "$GITHUB_STEP_SUMMARY"
+        fi
+        npx -y @farryq/agentguard@0.4.0 "${{ inputs.directory }}" --ci --min-score "${{ inputs.min-score }}"

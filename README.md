@@ -39,6 +39,16 @@ npx @farryq/agentguard --demo
 | **Tool Schemas** (`*schema*.json`, `*tools*.json`) | Missing `additionalProperties: false` (`AG-SCH-001`) | `@farryq/schemaforge` |
 | **Eval Coverage** (`evals/*.jsonl`) | Missing regression eval datasets (`AG-EVAL-001`) | `@farryq/evalsynth`, `@farryq/ragcheck` |
 
+## GitHub Actions
+
+```yaml
+- uses: farryq/agentguard@v0.4.0
+  with:
+    directory: .
+    min-score: "80"
+    markdown-summary: "true"
+```
+
 ## License
 
 MIT © farryq
