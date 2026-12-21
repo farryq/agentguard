@@ -79,11 +79,15 @@ function runDemo(isJson: boolean, isSarif: boolean, htmlPath?: string, isMarkdow
 
 function main(): void {
   const args = process.argv.slice(2);
+  if (args.includes("-v") || args.includes("--version")) {
+    console.log("0.5.0");
+    return;
+  }
   if (args.includes("-h") || args.includes("--help")) {
-    console.log(`agentguard v0.3.0 — 1-command AI Agent repository auditor & CI gatekeeper
+    console.log(`agentguard v0.5.0 — 1-command AI Agent repository auditor & CI gatekeeper
 
 Usage:
-  agentguard [dir] [--ci] [--min-score 75] [--markdown] [--json] [--sarif] [--html <report.html>] [--out <file>]
+  agentguard [dir] [--ci] [--min-score 75] [--fail-on critical|high|medium|low] [--markdown] [--json] [--sarif] [--html <report.html>] [--out <file>]
   agentguard --init-ci [dir]
   agentguard --init-hook [dir]
   agentguard --demo [--markdown] [--json] [--sarif] [--html <report.html>]`);
@@ -98,13 +102,14 @@ Usage:
   const outPath = argVal(args, "--out") ?? argVal(args, "--output");
   const minScoreRaw = argVal(args, "--min-score");
   const minScore = minScoreRaw && Number.isFinite(Number(minScoreRaw)) ? Number(minScoreRaw) : 75;
+  const failOn = argVal(args, "--fail-on")?.toLowerCase();
 
   if (args.includes("--demo")) {
     runDemo(isJson, isSarif, htmlPath, isMarkdown);
     return;
   }
 
-  const flagsWithValues = new Set(["--min-score", "--out", "--output", "--html"]);
+  const flagsWithValues = new Set(["--min-score", "--fail-on", "--out", "--output", "--html"]);
   const targetDir = args.find((a, i) => !a.startsWith("-") && !flagsWithValues.has(args[i - 1] ?? "")) ?? ".";
 
   if (args.includes("--init-ci")) {
@@ -156,6 +161,14 @@ Usage:
 
   if (isCi && report.score < minScore) {
     process.exitCode = 1;
+  }
+
+  if (failOn) {
+    const order = ["low", "medium", "high", "critical"];
+    const threshold = order.indexOf(failOn);
+    if (threshold >= 0 && report.findings.some((f) => order.indexOf(f.severity) >= threshold)) {
+      process.exitCode = 1;
+    }
   }
 }
 

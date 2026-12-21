@@ -34,6 +34,7 @@ const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "co
 
 const SECRET_RE = /\b(?:sk-(?:proj-|ant-|live-)?[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|npm_[A-Za-z0-9]{20,})\b/;
 const VOLATILE_RE = /\b(?:20\d{2}-\d{2}-\d{2}[T ]\d{2}:\d{2}|request_id\s*[:=]\s*["']?[A-Za-z0-9_-]{6,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i;
+const RISKY_SHELL_RE = /(?:curl\b[^|\n]*\|\s*(?:sh|bash|zsh)\b|wget\b[^|\n]*\|\s*(?:sh|bash|zsh)\b|\brm\s+(?:-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*r)\b)/i;
 
 function walkFiles(dir: string, out: string[] = [], limit = 2000): string[] {
   if (out.length >= limit) return out;
@@ -145,7 +146,7 @@ export function scanAgentRepo(rootDir: string): AgentGuardReport {
           recommended.add("npx @farryq/mcpshield .");
         }
         try {
-          const parsed = JSON.parse(text) as { mcpServers?: Record<string, { command?: string; args?: string[] }> };
+          const parsed = JSON.parse(text) as { mcpServers?: Record<string, { command?: string; args?: string[]; url?: string }> };
           const servers = parsed.mcpServers ?? {};
           for (const [name, cfg] of Object.entries(servers)) {
             const args = cfg.args ?? [];
@@ -161,6 +162,19 @@ export function scanAgentRepo(rootDir: string): AgentGuardReport {
                 recommendedCli: "@farryq/mcpproxy",
               });
               recommended.add("npx @farryq/mcpproxy --demo");
+            }
+            if (typeof cfg.url === "string" && /^http:\/\//i.test(cfg.url) && !/^http:\/\/(?:localhost|127\.0\.0\.1|\[\:\:1\])(?::\d+)?(?:\/|$)/i.test(cfg.url)) {
+              findings.push({
+                ruleId: "AG-MCP-004",
+                severity: "high",
+                file: rel,
+                line: 1,
+                category: "mcp",
+                message: `Remote MCP server "${name}" uses insecure HTTP URL (${cfg.url}).`,
+                fix: "Switch to HTTPS for remote MCP endpoints to protect tool calls and auth headers in transit.",
+                recommendedCli: "@farryq/mcpshield",
+              });
+              recommended.add("npx @farryq/mcpshield .");
             }
           }
           if (Object.keys(servers).length >= 5) {
@@ -221,6 +235,20 @@ export function scanAgentRepo(rootDir: string): AgentGuardReport {
             recommendedCli: "@farryq/ruleweigh",
           });
           recommended.add("npx @farryq/ruleweigh .");
+        }
+        const rm = RISKY_SHELL_RE.exec(text);
+        if (rm) {
+          findings.push({
+            ruleId: "AG-RULE-003",
+            severity: "high",
+            file: rel,
+            line: findLineNumber(text, rm.index),
+            category: "rules",
+            message: `Risky shell command ("${rm[0].slice(0, 48)}") inside agent instruction/skill file.`,
+            fix: "Avoid unguarded curl|sh, wget|sh, or rm -rf in agent instructions; audit changes with `npx @farryq/skilldiff`.",
+            recommendedCli: "@farryq/skilldiff",
+          });
+          recommended.add("npx @farryq/skilldiff --demo");
         }
       }
       continue;
